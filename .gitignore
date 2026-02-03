@@ -7,6 +7,7 @@ log.md
 
 # 수집된 데이터
 collected_blog_ids.md
+location.md
 
 # Python
 __pycache__/
@@ -46,3 +47,7 @@ htmlcov/
 build/
 dist/
 *.egg-info/
+
+
+
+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
