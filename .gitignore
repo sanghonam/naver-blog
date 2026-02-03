@@ -1,0 +1,48 @@
+# 브라우저 데이터 (로그인 정보 포함)
+browser_data/
+
+# 로그 파일
+log.md
+*.log
+
+# 수집된 데이터
+collected_blog_ids.md
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# 가상환경
+venv/
+env/
+ENV/
+.venv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 환경 변수
+.env
+.env.local
+
+# 테스트
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 빌드
+build/
+dist/
+*.egg-info/
