@@ -9,19 +9,31 @@ from config import NAVER_LOGIN_URL, NAVER_MAIN_URL, NAVER_BLOG_URL
 class NaverService:
     """네이버 관련 기능 서비스 (모바일)"""
 
-    def __init__(self, browser: BrowserManager):
+    def __init__(self, browser: BrowserManager, logger=None):
         self.browser = browser
         self._logged_in = False
+        self._logger = logger
+
+    def set_logger(self, logger):
+        """로거 설정"""
+        self._logger = logger
+
+    def _log(self, message: str):
+        """로그 기록"""
+        if self._logger:
+            self._logger.log(message)
+        else:
+            print(message)
 
     @property
     def is_logged_in(self) -> bool:
         return self._logged_in
 
     def _log_url(self, step: str):
-        """현재 URL을 로그에 기록 (콘솔에만 출력)"""
+        """현재 URL을 로그에 기록"""
         if self.browser.page:
             url = self.browser.page.url
-            print(f"[URL] {step}: {url}")
+            self._log(f"[URL] {step}: {url}")
 
     def login(self, user_id: str, password: str) -> tuple[bool, str]:
         """네이버 로그인 수행"""
@@ -129,28 +141,28 @@ class NaverService:
             return False, f"검색 실패: {str(e)}"
 
     def go_to_blog_tab(self) -> tuple[bool, str]:
-        """블로그 탭으로 이동"""
+        """블로그 글 탭으로 이동"""
         page = self.browser.page
         if not page:
             return False, "브라우저가 실행되지 않았습니다."
 
         try:
-            # 블로그 탭 클릭
-            blog_tab = page.wait_for_selector('a[data-click-area="sch*l.blog"], a[href*="SectionBlogSearch"]', timeout=5000)
+            # 글 탭 클릭 (블로그 포스트 목록)
+            blog_tab = page.wait_for_selector('a[data-click-area="sch*l.post"], a[href*="SectionPostSearch"]', timeout=5000)
             blog_tab.click()
 
             time.sleep(2)
             page.wait_for_load_state("networkidle")
-            self._log_url("5. 블로그 탭 (스크롤 전)")
+            self._log_url("5. 글 탭 (스크롤 전)")
 
-            # 3초간 스크롤 (무한스크롤 로딩)
+            # 5초간 스크롤 (무한스크롤 로딩)
             self._scroll_for_seconds(5)
-            self._log_url("6. 블로그 탭 (스크롤 후)")
+            self._log_url("6. 글 탭 (스크롤 후)")
 
-            return True, "블로그 탭 이동 및 스크롤 완료"
+            return True, "글 탭 이동 및 스크롤 완료"
 
         except Exception as e:
-            return False, f"블로그 탭 이동 실패: {str(e)}"
+            return False, f"글 탭 이동 실패: {str(e)}"
 
     def _scroll_for_seconds(self, seconds: int):
         """지정된 시간 동안 스크롤"""
@@ -215,7 +227,7 @@ class NaverService:
             return False, "브라우저가 실행되지 않았습니다.", []
 
         collected_ids = set()  # 중복 제거용
-        max_scroll_attempts = 50  # 최대 스크롤 시도 횟수
+        max_scroll_attempts = 100  # 최대 스크롤 시도 횟수
         scroll_count = 0
         no_new_data_count = 0  # 새 데이터가 없는 횟수
 
@@ -243,8 +255,8 @@ class NaverService:
                 # 새로운 데이터가 추가되었는지 확인
                 if len(collected_ids) == prev_count:
                     no_new_data_count += 1
-                    # 3번 연속 새 데이터가 없으면 중단
-                    if no_new_data_count >= 3:
+                    # 5번 연속 새 데이터가 없으면 중단
+                    if no_new_data_count >= 5:
                         break
                 else:
                     no_new_data_count = 0
@@ -253,9 +265,9 @@ class NaverService:
                 if len(collected_ids) >= target_count:
                     break
 
-                # 스크롤
-                page.evaluate("window.scrollBy(0, 500)")
-                time.sleep(0.5)
+                # 스크롤 (거리 늘리고 대기 시간 증가)
+                page.evaluate("window.scrollBy(0, 1000)")
+                time.sleep(1.2)
                 scroll_count += 1
 
             result_list = list(collected_ids)[:target_count]
@@ -314,7 +326,12 @@ class NaverService:
                 try:
                     success, reason = self._apply_single_neighbor(blog_id, message)
 
-                    if success is True:
+                    if success == "DAILY_LIMIT":
+                        if progress_callback:
+                            progress_callback(f"🚫 {reason} - 작업을 종료합니다.")
+                        result_msg = f"🚫 하루 신청 한도 초과! (성공: {stats['success']}개)"
+                        return False, result_msg, stats
+                    elif success is True:
                         stats["success"] += 1
                         if progress_callback:
                             progress_callback(f"✓ {blog_id}: {reason}")
@@ -374,104 +391,131 @@ class NaverService:
         try:
             # Step 1: 블로그 방문
             blog_url = f"https://m.blog.naver.com/PostList.naver?blogId={blog_id}"
-            print(f"[DEBUG] 블로그 방문: {blog_url}")
-            page.goto(blog_url, timeout=15000)
-            page.wait_for_load_state("networkidle", timeout=10000)
-            time.sleep(1)
+            self._log(f"[{blog_id}] 블로그 방문")
+            page.goto(blog_url, timeout=8000)
+            page.wait_for_load_state("domcontentloaded", timeout=5000)
+            time.sleep(0.5)
 
             # Step 2: 이웃추가 버튼 확인
-            print(f"[DEBUG] 이웃추가 버튼 찾기...")
             add_btn = None
             try:
                 # 우선순위 1: data-click-area 속성
                 add_btn = page.wait_for_selector(
                     'button.add_buddy_btn__cHOUb[data-click-area="ebc.add"]',
-                    timeout=3000
+                    timeout=1500
                 )
-                print(f"[DEBUG] 이웃추가 버튼 찾음 (방법1)")
             except:
                 try:
                     # 우선순위 2: 텍스트 기반
                     add_btn = page.wait_for_selector(
                         'button:has-text("이웃추가")',
-                        timeout=3000
+                        timeout=1500
                     )
-                    print(f"[DEBUG] 이웃추가 버튼 찾음 (방법2)")
                 except:
-                    print(f"[DEBUG] 이웃추가 버튼 없음")
+                    self._log(f"[{blog_id}] 스킵 - 이웃추가 버튼 없음")
                     return None, "이웃추가 버튼 없음 (이미 이웃이거나 신청 불가)"
 
             if not add_btn or not add_btn.is_visible():
-                print(f"[DEBUG] 이웃추가 버튼이 보이지 않음")
+                self._log(f"[{blog_id}] 스킵 - 이웃추가 버튼 없음")
                 return None, "이웃추가 버튼 없음 (이미 이웃이거나 신청 불가)"
 
             # Step 3: 이웃추가 버튼 클릭
-            print(f"[DEBUG] 이웃추가 버튼 클릭")
             add_btn.click()
-            time.sleep(1.5)
-            page.wait_for_load_state("networkidle", timeout=10000)
+            time.sleep(1)
+            page.wait_for_load_state("domcontentloaded", timeout=5000)
+
+            # 하루 한도 초과 팝업 확인 (이웃추가 버튼 클릭 직후)
+            limit_popup = page.query_selector('.layer_content__vcHQP .desc__QgoUl, p:has-text("하루에 신청 가능한 이웃수가 초과"), p:has-text("더이상 이웃을 추가할 수 없습니다")')
+            if limit_popup and limit_popup.is_visible():
+                self._log(f"[{blog_id}] 🚫 하루 한도 초과")
+                return "DAILY_LIMIT", "하루 신청 한도 초과"
+
+            # 이미 서로이웃 신청 진행중인 경우 체크
+            pending_popup = page.query_selector('p.desc__QgoUl:has-text("신청 진행중"), p:has-text("신청을 취소하시겠습니까")')
+            if pending_popup and pending_popup.is_visible():
+                # 취소 버튼 클릭하고 스킵
+                cancel_btn = page.query_selector('.btn_area__GR3y9 button.btn__mjgk7:not(.green__JXoKx)')
+                if cancel_btn:
+                    cancel_btn.click()
+                    time.sleep(0.3)
+                self._log(f"[{blog_id}] 스킵 - 이미 서이추 신청중")
+                return None, "이미 서로이웃 신청 진행중 (스킵)"
 
             # Step 4: 서로이웃 라디오 선택
-            print(f"[DEBUG] 서로이웃 라디오 버튼 찾기...")
             try:
                 radio = page.wait_for_selector(
                     '#bothBuddyRadio, input[value="1"]',
-                    timeout=5000
+                    timeout=2000
                 )
-                print(f"[DEBUG] 서로이웃 라디오 버튼 찾음")
             except:
-                print(f"[DEBUG] 서로이웃 라디오 버튼 없음")
-                return False, "서로이웃 선택 옵션을 찾을 수 없습니다."
+                self._log(f"[{blog_id}] 스킵 - 서로이웃 옵션 없음")
+                return None, "서로이웃 선택 옵션을 찾을 수 없습니다."
+
+            # 서로이웃 신청이 disabled인지 확인
+            is_disabled = radio.is_disabled()
+            if is_disabled:
+                self._log(f"[{blog_id}] 스킵 - 서로이웃 비활성화")
+                return None, "서로이웃 신청 비활성화 (스킵)"
 
             if not radio.is_checked():
-                print(f"[DEBUG] 서로이웃 라디오 선택")
                 radio.click()
-                time.sleep(0.5)
+                time.sleep(0.3)
 
             # Step 5: 메시지 입력
-            print(f"[DEBUG] 메시지 입력란 찾기...")
             try:
                 textarea = page.wait_for_selector(
                     'textarea.textarea_t1, textarea',
-                    timeout=5000
+                    timeout=2000
                 )
-                print(f"[DEBUG] 메시지 입력란 찾음")
             except:
-                print(f"[DEBUG] 메시지 입력란 없음")
+                self._log(f"[{blog_id}] 실패 - 메시지 입력란 없음")
                 return False, "메시지 입력란을 찾을 수 없습니다."
 
-            print(f"[DEBUG] 메시지 입력: {message[:20]}...")
             textarea.click()
-            time.sleep(0.3)
+            time.sleep(0.2)
             textarea.fill(message)
-            time.sleep(0.5)
+            time.sleep(0.3)
 
             # Step 6: 확인 버튼 클릭
-            print(f"[DEBUG] 확인 버튼 찾기...")
             try:
                 confirm_btn = page.wait_for_selector(
                     '.btn_ok, button:has-text("확인")',
-                    timeout=5000
+                    timeout=2000
                 )
-                print(f"[DEBUG] 확인 버튼 찾음")
             except:
-                print(f"[DEBUG] 확인 버튼 없음")
+                self._log(f"[{blog_id}] 실패 - 확인 버튼 없음")
                 return False, "확인 버튼을 찾을 수 없습니다."
 
-            print(f"[DEBUG] 확인 버튼 클릭")
             confirm_btn.click()
-            time.sleep(2)
-            page.wait_for_load_state("networkidle", timeout=10000)
+            time.sleep(0.3)
 
-            # 에러 메시지 확인
-            print(f"[DEBUG] 에러 메시지 확인...")
-            error_msg = page.query_selector('.error, .alert, .error_message')
-            if error_msg and error_msg.is_visible():
-                error_text = error_msg.inner_text()
-                print(f"[DEBUG] 에러 발생: {error_text}")
-                return False, f"신청 실패: {error_text}"
+            # 결과 확인 (완료/에러)
+            for _ in range(5):
+                # 완료 메시지 확인
+                success_msg = page.query_selector('.set_txt_t1 .desc, span:has-text("신청하였습니다")')
+                if success_msg and success_msg.is_visible():
+                    self._log(f"[{blog_id}] ✅ 신청 완료")
+                    return True, "서로이웃 신청 완료"
 
-            print(f"[DEBUG] 신청 완료!")
+                # 하루 한도 초과 팝업 확인
+                limit_popup = page.query_selector('.layer_content__vcHQP .desc__QgoUl, p:has-text("하루에 신청 가능한 이웃수가 초과")')
+                if limit_popup and limit_popup.is_visible():
+                    self._log(f"[{blog_id}] 🚫 하루 한도 초과")
+                    return "DAILY_LIMIT", "하루 신청 한도 초과"
+
+                # 에러 메시지 확인
+                error_msg = page.query_selector('.error, .alert, .error_message')
+                if error_msg and error_msg.is_visible():
+                    error_text = error_msg.inner_text()
+                    self._log(f"[{blog_id}] ❌ 에러: {error_text}")
+                    if "초과" in error_text or "한도" in error_text:
+                        return "DAILY_LIMIT", "하루 신청 한도 초과"
+                    return False, f"신청 실패: {error_text}"
+
+                time.sleep(0.2)
+
+            # 5번 체크해도 에러 없으면 완료
+            self._log(f"[{blog_id}] ✅ 신청 완료")
             return True, "서로이웃 신청 완료"
 
         except Exception as e:

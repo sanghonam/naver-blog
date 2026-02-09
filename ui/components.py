@@ -8,22 +8,22 @@ class FileLogger:
 
     def __init__(self, log_file="log.md"):
         self.log_file = log_file
-        self._init_log_file()
+        self._start_session()
 
-    def _init_log_file(self):
-        """로그 파일 초기화"""
+    def _start_session(self):
+        """새 세션 시작 (기존 로그 유지)"""
         try:
-            with open(self.log_file, "w", encoding="utf-8") as f:
-                f.write(f"# 서로이웃 자동화 로그\n\n")
-                f.write(f"**세션 시작 시간:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n")
-                f.write("---\n\n")
+            with open(self.log_file, "a", encoding="utf-8") as f:
+                f.write(f"\n\n{'='*60}\n")
+                f.write(f"## 세션 시작: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+                f.write(f"{'='*60}\n\n")
         except Exception as e:
-            print(f"로그 파일 초기화 실패: {e}")
+            print(f"로그 파일 세션 시작 실패: {e}")
 
     def log(self, message: str):
         """로그 메시지 파일에 기록"""
         try:
-            timestamp = datetime.now().strftime('%H:%M:%S')
+            timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
             with open(self.log_file, "a", encoding="utf-8") as f:
                 f.write(f"[{timestamp}] {message}\n")
             print(f"[{timestamp}] {message}")  # 콘솔에도 출력

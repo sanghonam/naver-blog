@@ -1,7 +1,7 @@
 import customtkinter as ctk
 from .components import StatusBar, LoginForm, FileLogger
 from core import BrowserManager, NaverService
-from config import APP_NAME, WINDOW_WIDTH, WINDOW_HEIGHT
+from config import APP_NAME, WINDOW_WIDTH, WINDOW_HEIGHT, save_settings, load_settings
 
 
 class NaverBlogApp(ctk.CTk):
@@ -21,6 +21,9 @@ class NaverBlogApp(ctk.CTk):
 
         # UI 구성
         self._create_widgets()
+
+        # 저장된 설정 불러오기
+        self._load_saved_settings()
 
         # 종료 핸들러
         self.protocol("WM_DELETE_WINDOW", self._on_closing)
@@ -54,7 +57,7 @@ class NaverBlogApp(ctk.CTk):
         self.search_label = ctk.CTkLabel(self.search_frame, text="검색어", font=ctk.CTkFont(size=12), width=80)
         self.search_label.grid(row=0, column=0, padx=10, pady=10, sticky="w")
 
-        self.search_entry = ctk.CTkEntry(self.search_frame, width=450, placeholder_text="검색할 키워드 입력")
+        self.search_entry = ctk.CTkEntry(self.search_frame, width=450, placeholder_text="검색 키워드 (쉼표로 여러개: 피자, 치킨)")
         self.search_entry.grid(row=0, column=1, padx=10, pady=10)
 
         # 이웃 신청할 개수 입력
@@ -70,7 +73,7 @@ class NaverBlogApp(ctk.CTk):
         self.message_label.grid(row=2, column=0, padx=10, pady=10, sticky="nw")
 
         self.message_entry = ctk.CTkTextbox(self.search_frame, width=450, height=80)
-        self.message_entry.insert("1.0", "서로이웃 신청합니다! 잘 부탁드려요 :)")  # 기본 메시지
+        self.message_entry.insert("1.0", "안녕하세요.\n맛집 위주로 포스팅하는 블로거입니다.\n소통하고 싶어서 서이추 신청합니다!\n감사합니다~")  # 기본 메시지
         self.message_entry.grid(row=2, column=1, padx=10, pady=10)
 
         # 상태 표시 레이블
@@ -105,6 +108,7 @@ class NaverBlogApp(ctk.CTk):
 
         # 파일 전용 로거
         self.logger = FileLogger("log.md")
+        self.naver.set_logger(self.logger)
 
         # 수집된 블로그 ID 및 메시지 저장용
         self.collected_blog_ids = []
@@ -219,45 +223,57 @@ class NaverBlogApp(ctk.CTk):
                 return
             self.logger.log("✅ 검색 페이지 이동 완료")
 
-            # 4. 검색 수행
-            self.logger.log(f"🔍 '{keyword}' 검색 중...")
-            self._update_status(f"🔍 '{keyword}' 검색 중...", "blue")
-            self.update()
-            search_success, search_msg = self.naver.search(keyword)
-            if not search_success:
-                self.logger.log(f"❌ 검색 실패: {search_msg}")
-                self._update_status("❌ 검색 실패", "red")
-                self._reset_ui()
-                return
-            self.logger.log(f"✅ {search_msg}")
+            # 4~6. 키워드별 검색 및 ID 수집
+            keywords = [k.strip() for k in keyword.split(',') if k.strip()]
+            all_blog_ids = set()
+            total_target = target_count * 2  # 목표의 2배
 
-            # 5. 블로그 탭 이동
-            self.logger.log("📱 블로그 탭으로 이동 중...")
-            self._update_status("📱 블로그 탭으로 이동 중...", "blue")
-            self.update()
-            blog_success, blog_msg = self.naver.go_to_blog_tab()
-            if not blog_success:
-                self.logger.log(f"❌ 블로그 탭 이동 실패: {blog_msg}")
-                self._update_status("❌ 블로그 탭 이동 실패", "red")
-                self._reset_ui()
-                return
-            self.logger.log(f"✅ {blog_msg}")
+            for idx, kw in enumerate(keywords, 1):
+                # 목표 달성하면 중단
+                if len(all_blog_ids) >= total_target:
+                    self.logger.log(f"✅ 목표 {total_target}개 달성! 수집 완료")
+                    break
 
-            # 6. 블로그 ID 수집
-            collect_count = int(target_count * 1.5)
-            self.logger.log(f"📋 블로그 ID 수집 중... (목표: {collect_count}개)")
-            self._update_status("📋 블로그 ID 수집 중...", "blue")
-            self.update()
-            collect_success, collect_msg, blog_ids = self.naver.collect_blog_ids(collect_count)
+                remaining = total_target - len(all_blog_ids)
+                self.logger.log(f"🔍 [{idx}/{len(keywords)}] '{kw}' 검색 중... (남은 목표: {remaining}개)")
+                self._update_status(f"🔍 [{idx}/{len(keywords)}] '{kw}' 검색 중...", "blue")
+                self.update()
 
-            if not collect_success:
-                self.logger.log(f"❌ 수집 실패: {collect_msg}")
+                # 검색 수행
+                search_success, search_msg = self.naver.search(kw)
+                if not search_success:
+                    self.logger.log(f"⚠️ '{kw}' 검색 실패: {search_msg}")
+                    continue
+                self.logger.log(f"✅ {search_msg}")
+
+                # 글 탭 이동
+                self.logger.log("📱 글 탭으로 이동 중...")
+                self.update()
+                blog_success, blog_msg = self.naver.go_to_blog_tab()
+                if not blog_success:
+                    self.logger.log(f"⚠️ 글 탭 이동 실패: {blog_msg}")
+                    continue
+                self.logger.log(f"✅ {blog_msg}")
+
+                # ID 수집 (남은 개수만큼만)
+                self.logger.log(f"📋 '{kw}' ID 수집 중... (목표: {remaining}개)")
+                self._update_status(f"📋 '{kw}' ID 수집 중...", "blue")
+                self.update()
+                collect_success, collect_msg, blog_ids = self.naver.collect_blog_ids(remaining)
+
+                if collect_success and blog_ids:
+                    all_blog_ids.update(blog_ids)
+                    self.logger.log(f"✅ '{kw}' 수집: {len(blog_ids)}개 (총 {len(all_blog_ids)}개)")
+
+            if not all_blog_ids:
+                self.logger.log("❌ 수집된 ID가 없습니다.")
                 self._update_status("❌ 수집 실패", "red")
                 self._reset_ui()
                 return
 
+            blog_ids = list(all_blog_ids)
             self.collected_blog_ids = blog_ids
-            self.logger.log(f"✅ 수집 완료: {len(blog_ids)}개")
+            self.logger.log(f"✅ 전체 수집 완료: {len(blog_ids)}개")
             self._save_blog_ids(blog_ids)
 
             # 7. 이웃 신청
@@ -337,5 +353,42 @@ class NaverBlogApp(ctk.CTk):
 
     def _on_closing(self):
         """앱 종료 핸들러"""
+        self._save_current_settings()
         self.browser.close()
         self.destroy()
+
+    def _load_saved_settings(self):
+        """저장된 설정 불러오기"""
+        settings = load_settings()
+
+        # 로그인 폼에 값 설정
+        if settings.get("user_id"):
+            self.login_form.id_entry.insert(0, settings["user_id"])
+        if settings.get("password"):
+            self.login_form.pw_entry.insert(0, settings["password"])
+
+        # 검색어
+        if settings.get("keyword"):
+            self.search_entry.insert(0, settings["keyword"])
+
+        # 신청 목표
+        if settings.get("count"):
+            self.count_entry.delete(0, "end")
+            self.count_entry.insert(0, settings["count"])
+
+        # 메시지
+        if settings.get("message"):
+            self.message_entry.delete("1.0", "end")
+            self.message_entry.insert("1.0", settings["message"])
+
+        # 로그인 버튼 상태 체크
+        self._check_login_fields()
+
+    def _save_current_settings(self):
+        """현재 설정 저장"""
+        user_id, password = self.login_form.get_credentials()
+        keyword = self.search_entry.get().strip()
+        count = self.count_entry.get().strip()
+        message = self.message_entry.get("1.0", "end-1c").strip()
+
+        save_settings(user_id, password, keyword, count, message)

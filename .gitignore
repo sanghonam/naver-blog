@@ -1,6 +1,9 @@
 # 브라우저 데이터 (로그인 정보 포함)
 browser_data/
 
+# 설정 파일 (로그인 정보 포함)
+settings.json
+
 # 로그 파일
 log.md
 *.log
@@ -47,7 +50,3 @@ htmlcov/
 build/
 dist/
 *.egg-info/
-
-
-
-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
