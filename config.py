@@ -4,10 +4,21 @@ import json
 import base64
 
 def get_app_dir():
-    """exe 또는 스크립트 실행 경로 반환"""
+    """앱 데이터 저장 경로 반환"""
     if getattr(sys, 'frozen', False):
-        # PyInstaller로 빌드된 exe
-        return os.path.dirname(sys.executable)
+        # PyInstaller로 빌드된 앱 → OS별 앱 데이터 폴더에 저장
+        if sys.platform == 'darwin':
+            # macOS: ~/Library/Application Support/서로이웃자동화
+            base = os.path.join(os.path.expanduser('~'), 'Library', 'Application Support')
+        elif sys.platform == 'win32':
+            # Windows: %APPDATA%\서로이웃자동화
+            base = os.environ.get('APPDATA', os.path.expanduser('~'))
+        else:
+            # Linux: ~/.local/share/서로이웃자동화
+            base = os.environ.get('XDG_DATA_HOME', os.path.join(os.path.expanduser('~'), '.local', 'share'))
+        app_data = os.path.join(base, '서로이웃자동화')
+        os.makedirs(app_data, exist_ok=True)
+        return app_data
     else:
         # 일반 Python 스크립트
         return os.path.dirname(os.path.abspath(__file__))

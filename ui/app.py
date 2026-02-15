@@ -1,7 +1,8 @@
+import os
 import customtkinter as ctk
 from .components import StatusBar, LoginForm, FileLogger
 from core import BrowserManager, NaverService
-from config import APP_NAME, WINDOW_WIDTH, WINDOW_HEIGHT, save_settings, load_settings
+from config import APP_NAME, WINDOW_WIDTH, WINDOW_HEIGHT, BASE_DIR, save_settings, load_settings
 
 
 class NaverBlogApp(ctk.CTk):
@@ -88,7 +89,7 @@ class NaverBlogApp(ctk.CTk):
         # 로그 안내
         self.log_info = ctk.CTkLabel(
             self.main_frame,
-            text="💡 모든 작업 로그는 log.md 파일에 저장됩니다",
+            text=f"💡 로그/설정 저장 위치: {BASE_DIR}",
             font=ctk.CTkFont(size=11),
             text_color="gray"
         )
@@ -107,7 +108,7 @@ class NaverBlogApp(ctk.CTk):
         self.login_btn.pack(pady=15)
 
         # 파일 전용 로거
-        self.logger = FileLogger("log.md")
+        self.logger = FileLogger(os.path.join(BASE_DIR, "log.md"))
         self.naver.set_logger(self.logger)
 
         # 수집된 블로그 ID 및 메시지 저장용
@@ -181,7 +182,8 @@ class NaverBlogApp(ctk.CTk):
         self.logger.log(f"목표: {target_count}개")
         self.logger.log("=" * 60)
 
-        # 메시지 저장
+        # 현재 설정 저장
+        self._save_current_settings()
         self.neighbor_message = neighbor_message
 
         # 직접 실행 (스레드 불필요)
@@ -331,7 +333,7 @@ class NaverBlogApp(ctk.CTk):
     def _save_blog_ids(self, blog_ids: list[str]):
         """수집된 블로그 ID를 MD 파일로 저장"""
         try:
-            with open("collected_blog_ids.md", "w", encoding="utf-8") as f:
+            with open(os.path.join(BASE_DIR, "collected_blog_ids.md"), "w", encoding="utf-8") as f:
                 f.write("# 수집된 블로그 ID 목록\n\n")
                 f.write(f"**총 개수:** {len(blog_ids)}개\n\n")
                 f.write("| 번호 | 블로그 ID | 블로그 URL |\n")
@@ -347,6 +349,7 @@ class NaverBlogApp(ctk.CTk):
 
     def _logout(self):
         """종료"""
+        self._save_current_settings()
         self.browser.close()
         self.destroy()
 

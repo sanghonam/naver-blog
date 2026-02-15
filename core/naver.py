@@ -424,13 +424,7 @@ class NaverService:
             time.sleep(1)
             page.wait_for_load_state("domcontentloaded", timeout=5000)
 
-            # 하루 한도 초과 팝업 확인 (이웃추가 버튼 클릭 직후)
-            limit_popup = page.query_selector('.layer_content__vcHQP .desc__QgoUl, p:has-text("하루에 신청 가능한 이웃수가 초과"), p:has-text("더이상 이웃을 추가할 수 없습니다")')
-            if limit_popup and limit_popup.is_visible():
-                self._log(f"[{blog_id}] 🚫 하루 한도 초과")
-                return "DAILY_LIMIT", "하루 신청 한도 초과"
-
-            # 이미 서로이웃 신청 진행중인 경우 체크
+            # 이미 서로이웃 신청 진행중인 경우 체크 (한도 초과보다 먼저 확인)
             pending_popup = page.query_selector('p.desc__QgoUl:has-text("신청 진행중"), p:has-text("신청을 취소하시겠습니까")')
             if pending_popup and pending_popup.is_visible():
                 # 취소 버튼 클릭하고 스킵
@@ -440,6 +434,16 @@ class NaverService:
                     time.sleep(0.3)
                 self._log(f"[{blog_id}] 스킵 - 이미 서이추 신청중")
                 return None, "이미 서로이웃 신청 진행중 (스킵)"
+
+            # 하루 한도 초과 / 그룹 이웃수 초과 팝업 확인 (이웃추가 버튼 클릭 직후)
+            limit_popup = page.query_selector('p:has-text("하루에 신청 가능한 이웃수가 초과"), p:has-text("더이상 이웃을 추가할 수 없습니다"), p:has-text("그룹의 이웃수가 초과")')
+            if limit_popup and limit_popup.is_visible():
+                limit_text = limit_popup.inner_text()
+                if "그룹" in limit_text:
+                    self._log(f"[{blog_id}] 🚫 그룹 이웃수 초과")
+                    return "DAILY_LIMIT", "그룹 이웃수 초과"
+                self._log(f"[{blog_id}] 🚫 하루 한도 초과")
+                return "DAILY_LIMIT", "하루 신청 한도 초과"
 
             # Step 4: 서로이웃 라디오 선택
             try:
@@ -476,47 +480,84 @@ class NaverService:
             textarea.fill(message)
             time.sleep(0.3)
 
-            # Step 6: 확인 버튼 클릭
-            try:
-                confirm_btn = page.wait_for_selector(
-                    '.btn_ok, button:has-text("확인")',
-                    timeout=2000
-                )
-            except:
-                self._log(f"[{blog_id}] 실패 - 확인 버튼 없음")
-                return False, "확인 버튼을 찾을 수 없습니다."
+            # Step 6: 그룹 옵션 목록 수집
+            group_select = page.query_selector('#buddyGroupSelect')
+            group_options = page.query_selector_all('#buddyGroupSelect option') if group_select else []
+            current_group_idx = 0
+            if group_select and group_options:
+                current_value = group_select.input_value()
+                for i, opt in enumerate(group_options):
+                    if opt.get_attribute('value') == current_value:
+                        current_group_idx = i
+                        break
 
-            confirm_btn.click()
-            time.sleep(0.3)
+            # Step 7: 확인 버튼 클릭 및 결과 확인 (그룹 재시도 루프)
+            while True:
+                try:
+                    confirm_btn = page.wait_for_selector(
+                        '.btn_ok, button:has-text("확인")',
+                        timeout=2000
+                    )
+                except:
+                    self._log(f"[{blog_id}] 실패 - 확인 버튼 없음")
+                    return False, "확인 버튼을 찾을 수 없습니다."
 
-            # 결과 확인 (완료/에러)
-            for _ in range(5):
-                # 완료 메시지 확인
-                success_msg = page.query_selector('.set_txt_t1 .desc, span:has-text("신청하였습니다")')
-                if success_msg and success_msg.is_visible():
-                    self._log(f"[{blog_id}] ✅ 신청 완료")
-                    return True, "서로이웃 신청 완료"
+                confirm_btn.click()
+                time.sleep(0.3)
 
-                # 하루 한도 초과 팝업 확인
-                limit_popup = page.query_selector('.layer_content__vcHQP .desc__QgoUl, p:has-text("하루에 신청 가능한 이웃수가 초과")')
-                if limit_popup and limit_popup.is_visible():
-                    self._log(f"[{blog_id}] 🚫 하루 한도 초과")
-                    return "DAILY_LIMIT", "하루 신청 한도 초과"
+                # 결과 확인 (완료/에러)
+                group_exceeded = False
+                for _ in range(5):
+                    # 완료 메시지 확인
+                    success_msg = page.query_selector('.set_txt_t1 .desc, span:has-text("신청하였습니다")')
+                    if success_msg and success_msg.is_visible():
+                        self._log(f"[{blog_id}] ✅ 신청 완료")
+                        return True, "서로이웃 신청 완료"
 
-                # 에러 메시지 확인
-                error_msg = page.query_selector('.error, .alert, .error_message')
-                if error_msg and error_msg.is_visible():
-                    error_text = error_msg.inner_text()
-                    self._log(f"[{blog_id}] ❌ 에러: {error_text}")
-                    if "초과" in error_text or "한도" in error_text:
+                    # 하루 한도 초과 / 그룹 이웃수 초과 팝업 확인
+                    limit_popup = page.query_selector('p:has-text("하루에 신청 가능한 이웃수가 초과"), p:has-text("그룹의 이웃수가 초과")')
+                    if limit_popup and limit_popup.is_visible():
+                        limit_text = limit_popup.inner_text()
+                        if "그룹" in limit_text:
+                            group_exceeded = True
+                            break
+                        self._log(f"[{blog_id}] 🚫 하루 한도 초과")
                         return "DAILY_LIMIT", "하루 신청 한도 초과"
-                    return False, f"신청 실패: {error_text}"
 
-                time.sleep(0.2)
+                    # 에러 메시지 확인
+                    error_msg = page.query_selector('.error, .alert, .error_message')
+                    if error_msg and error_msg.is_visible():
+                        error_text = error_msg.inner_text()
+                        self._log(f"[{blog_id}] ❌ 에러: {error_text}")
+                        if "초과" in error_text or "한도" in error_text or "그룹" in error_text:
+                            return "DAILY_LIMIT", "한도 초과"
+                        return False, f"신청 실패: {error_text}"
 
-            # 5번 체크해도 에러 없으면 완료
-            self._log(f"[{blog_id}] ✅ 신청 완료")
-            return True, "서로이웃 신청 완료"
+                    time.sleep(0.2)
+
+                if group_exceeded:
+                    # 팝업 확인 버튼 클릭하여 닫기 (팝업 버튼은 <a> 태그)
+                    popup_btn = page.query_selector('#_alertLayerClose') or page.query_selector('.lyr_popup a.btn_100')
+                    if popup_btn:
+                        popup_btn.click()
+                        time.sleep(0.3)
+
+                    # 다음 그룹 선택
+                    current_group_idx += 1
+                    if current_group_idx >= len(group_options):
+                        self._log(f"[{blog_id}] 🚫 모든 그룹 이웃수 초과")
+                        return "DAILY_LIMIT", "모든 그룹 이웃수 초과"
+
+                    next_value = group_options[current_group_idx].get_attribute('value')
+                    next_name = group_options[current_group_idx].inner_text().strip()
+                    page.select_option('#buddyGroupSelect', value=next_value)
+                    self._log(f"[{blog_id}] 그룹 변경 → {next_name}")
+                    time.sleep(0.3)
+                    continue
+
+                # 5번 체크해도 에러 없으면 완료
+                self._log(f"[{blog_id}] ✅ 신청 완료")
+                return True, "서로이웃 신청 완료"
 
         except Exception as e:
             # 타임아웃이나 기타 예외는 스킵으로 처리
