@@ -32,72 +32,52 @@ class FileLogger:
 
 
 class StatusBar(ctk.CTkFrame):
-    """로그인 상태 표시 바"""
+    """로그인 상태 표시 바 (뱃지 스타일)"""
+
+    # 색상 → 뱃지 배경/텍스트 매핑
+    COLOR_MAP = {
+        "gray":   {"bg": "#4a4a4a", "text": "#d0d0d0", "label": "대기"},
+        "blue":   {"bg": "#4a1a2a", "text": "#ff7086", "label": "진행"},
+        "green":  {"bg": "#1a4a2a", "text": "#5ce08a", "label": "완료"},
+        "orange": {"bg": "#4a3a1a", "text": "#ffb84d", "label": "처리"},
+        "red":    {"bg": "#4a1a1a", "text": "#ff6b6b", "label": "오류"},
+    }
 
     def __init__(self, master, **kwargs):
-        super().__init__(master, **kwargs)
+        super().__init__(master, fg_color="transparent", **kwargs)
 
-        self.label = ctk.CTkLabel(
+        self.badge = ctk.CTkLabel(
             self,
-            text="로그인 상태: ",
-            font=ctk.CTkFont(size=14)
+            text=" 대기 ",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            text_color="#d0d0d0",
+            fg_color="#4a4a4a",
+            corner_radius=6,
+            height=24,
+            width=50
         )
-        self.label.pack(side="left", padx=10, pady=10)
+        self.badge.pack(side="left", padx=(0, 8), pady=0)
 
         self.status = ctk.CTkLabel(
             self,
-            text="로그아웃",
-            font=ctk.CTkFont(size=14, weight="bold"),
-            text_color="red"
+            text="",
+            font=ctk.CTkFont(size=12),
+            anchor="w"
         )
-        self.status.pack(side="left", pady=10)
+        self.status.pack(side="left", anchor="w", padx=0, pady=0)
+
+    def set_status(self, text: str, color: str = "gray"):
+        """상태 텍스트/색상 업데이트 (뱃지 스타일)"""
+        colors = self.COLOR_MAP.get(color, self.COLOR_MAP["gray"])
+        self.badge.configure(
+            text=f" {colors['label']} ",
+            fg_color=colors["bg"],
+            text_color=colors["text"]
+        )
+        self.status.configure(text=text)
 
     def set_logged_in(self):
         """로그인 상태로 변경"""
-        self.status.configure(text="로그인됨", text_color="green")
-
-    def set_logged_out(self):
-        """로그아웃 상태로 변경"""
-        self.status.configure(text="로그아웃", text_color="red")
-
-
-class LoginForm(ctk.CTkFrame):
-    """로그인 폼"""
-
-    def __init__(self, master, on_change=None, **kwargs):
-        super().__init__(master, **kwargs)
-        self.on_change = on_change
-
-        # 아이디 입력
-        self.id_label = ctk.CTkLabel(self, text="아이디", font=ctk.CTkFont(size=12), width=80)
-        self.id_label.grid(row=0, column=0, padx=10, pady=(10, 5), sticky="w")
-
-        self.id_entry = ctk.CTkEntry(self, width=450, placeholder_text="네이버 아이디")
-        self.id_entry.grid(row=0, column=1, padx=10, pady=(10, 5))
-        if on_change:
-            self.id_entry.bind("<KeyRelease>", lambda e: on_change())
-
-        # 비밀번호 입력
-        self.pw_label = ctk.CTkLabel(self, text="비밀번호", font=ctk.CTkFont(size=12), width=80)
-        self.pw_label.grid(row=1, column=0, padx=10, pady=5, sticky="w")
-
-        self.pw_entry = ctk.CTkEntry(self, width=450, placeholder_text="비밀번호", show="*")
-        self.pw_entry.grid(row=1, column=1, padx=10, pady=5)
-        if on_change:
-            self.pw_entry.bind("<KeyRelease>", lambda e: on_change())
-
-    def get_credentials(self) -> tuple[str, str]:
-        """아이디, 비밀번호 반환"""
-        return self.id_entry.get(), self.pw_entry.get()
-
-    def clear(self):
-        """입력 필드 초기화"""
-        self.id_entry.delete(0, "end")
-        self.pw_entry.delete(0, "end")
-
-    def set_state(self, state: str):
-        """입력 필드 상태 변경 (normal/disabled)"""
-        self.id_entry.configure(state=state)
-        self.pw_entry.configure(state=state)
+        self.set_status("로그인됨", "green")
 
 

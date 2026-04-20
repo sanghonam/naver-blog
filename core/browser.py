@@ -30,9 +30,11 @@ class BrowserManager:
         if self._main_playwright is None:
             self._main_playwright = sync_playwright().start()
 
+        # Windows 기본 Edge 사용 → 별도 브라우저 설치 불필요
         self._main_context = self._main_playwright.chromium.launch_persistent_context(
             user_data_dir=BROWSER_DATA_DIR,
             headless=False,
+            channel="msedge",
             viewport=BROWSER_VIEWPORT,
             locale=BROWSER_LOCALE,
             user_agent=BROWSER_USER_AGENT,

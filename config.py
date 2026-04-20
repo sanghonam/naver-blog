@@ -5,29 +5,26 @@ import base64
 
 def get_app_dir():
     """앱 데이터 저장 경로 반환"""
-    if getattr(sys, 'frozen', False):
-        # PyInstaller로 빌드된 앱 → OS별 앱 데이터 폴더에 저장
-        if sys.platform == 'darwin':
-            # macOS: ~/Library/Application Support/서로이웃자동화
-            base = os.path.join(os.path.expanduser('~'), 'Library', 'Application Support')
-        elif sys.platform == 'win32':
-            # Windows: %APPDATA%\서로이웃자동화
-            base = os.environ.get('APPDATA', os.path.expanduser('~'))
-        else:
-            # Linux: ~/.local/share/서로이웃자동화
-            base = os.environ.get('XDG_DATA_HOME', os.path.join(os.path.expanduser('~'), '.local', 'share'))
-        app_data = os.path.join(base, '서로이웃자동화')
-        os.makedirs(app_data, exist_ok=True)
-        return app_data
+    # 실행 방식과 관계없이 OS별 앱 데이터 폴더에 저장
+    if sys.platform == 'darwin':
+        # macOS: ~/Library/Application Support/서로이웃자동화
+        base = os.path.join(os.path.expanduser('~'), 'Library', 'Application Support')
+    elif sys.platform == 'win32':
+        # Windows: %APPDATA%\서로이웃자동화
+        base = os.environ.get('APPDATA', os.path.expanduser('~'))
     else:
-        # 일반 Python 스크립트
-        return os.path.dirname(os.path.abspath(__file__))
+        # Linux: ~/.local/share/서로이웃자동화
+        base = os.environ.get('XDG_DATA_HOME', os.path.join(os.path.expanduser('~'), '.local', 'share'))
+
+    app_data = os.path.join(base, '서로이웃자동화')
+    os.makedirs(app_data, exist_ok=True)
+    return app_data
 
 # 앱 설정
 APP_NAME = "네이버 블로그 서로이웃 자동화"
 APP_VERSION = "1.0.0"
 WINDOW_WIDTH = 700
-WINDOW_HEIGHT = 700
+WINDOW_HEIGHT = 740
 
 # 경로 설정
 BASE_DIR = get_app_dir()
@@ -80,7 +77,7 @@ def load_settings() -> dict:
         "user_id": "",
         "password": "",
         "keyword": "",
-        "count": "",
+        "count": "100",
         "message": "안녕하세요.\n맛집 위주로 포스팅하는 블로거입니다.\n소통하고 싶어서 서이추 신청합니다!\n감사합니다~"
     }
     try:

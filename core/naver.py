@@ -29,14 +29,24 @@ class NaverService:
     def is_logged_in(self) -> bool:
         return self._logged_in
 
+    def _get_current_url(self) -> str:
+        """실제 브라우저 URL 가져오기 (JS 리다이렉트 반영)"""
+        page = self.browser.page
+        if not page:
+            return ""
+        try:
+            return page.evaluate("window.location.href")
+        except:
+            return page.url
+
     def _log_url(self, step: str):
         """현재 URL을 로그에 기록"""
         if self.browser.page:
-            url = self.browser.page.url
+            url = self._get_current_url()
             self._log(f"[URL] {step}: {url}")
 
     def login(self, user_id: str, password: str) -> tuple[bool, str]:
-        """네이버 로그인 수행"""
+        """네이버 로그인 수행 (브라우저에서 수동 로그인)"""
         page = self.browser.page
         if not page:
             return False, "브라우저가 실행되지 않았습니다."
@@ -45,53 +55,35 @@ class NaverService:
             # 로그인 페이지로 이동
             page.goto(NAVER_LOGIN_URL)
             page.wait_for_load_state("networkidle")
-            time.sleep(1)
-            self._log_url("1. 로그인 페이지")
-
-            # 아이디 입력
-            id_input = page.wait_for_selector("#id", timeout=10000)
-            id_input.click()
-            time.sleep(0.3)
-            id_input.fill(user_id)
-            time.sleep(0.5)
-
-            # 비밀번호 입력
-            pw_input = page.wait_for_selector("#pw", timeout=5000)
-            pw_input.click()
-            time.sleep(0.3)
-            pw_input.fill(password)
-            time.sleep(0.5)
-
-            # 로그인 버튼 클릭
-            login_btn = page.wait_for_selector(".btn_login, #log\\.login, button[type='submit']", timeout=5000)
-            login_btn.click()
-
-            # 로그인 결과 대기
             time.sleep(3)
-            page.wait_for_load_state("networkidle")
 
-            # 에러 메시지 확인
-            error = page.query_selector(".error_message, #err_common, .err_message")
-            if error and error.is_visible():
-                return False, "아이디 또는 비밀번호가 올바르지 않습니다."
+            # 이미 로그인된 상태면 바로 blog.naver.com으로 리다이렉트됨
+            current_url = self._get_current_url()
+            self._log(f"[URL] 1. 페이지 이동 후: {current_url}")
 
-            # 캡챠/2단계 인증 확인
-            captcha = page.query_selector("#captcha, .captcha, [class*='captcha']")
-            if captcha and captcha.is_visible():
-                return False, "캡챠 인증이 필요합니다. 브라우저에서 직접 완료해주세요."
-
-            # 로그인 성공 시 m.blog.naver.com으로 리다이렉트됨
-            current_url = page.url
-            self._log_url("2. 로그인 성공 후")
-            if "m.blog.naver.com" in current_url:
+            if current_url.startswith("https://m.blog.naver.com"):
+                self._log("✅ 이미 로그인된 상태입니다.")
                 self._logged_in = True
-                return True, "로그인 성공"
+                return True, "로그인 성공 (기존 세션)"
 
-            # 그 외 경우 추가 확인
-            if self.check_login_status():
-                return True, "로그인 성공"
-            else:
-                return False, "로그인에 실패했습니다."
+            self._log("📝 브라우저에서 아이디/비밀번호 입력 및 캡챠 인증을 직접 완료해주세요.")
+
+            # user_id / password는 설정 저장 호환을 위해 시그니처에 유지
+            _ = (user_id, password)
+
+            wait_seconds = 300
+            deadline = time.time() + wait_seconds
+
+            while time.time() < deadline:
+                time.sleep(2)
+                current_url = self._get_current_url()
+
+                if current_url.startswith("https://m.blog.naver.com"):
+                    self._log(f"[URL] 2. 로그인 성공 후: {current_url}")
+                    self._logged_in = True
+                    return True, "로그인 성공"
+
+            return False, f"로그인 대기 시간({wait_seconds}초)을 초과했습니다. 브라우저에서 로그인 후 다시 시도해주세요."
 
         except Exception as e:
             return False, str(e)
@@ -103,6 +95,12 @@ class NaverService:
             return False
 
         try:
+            # 블로그 페이지가 아니면 먼저 이동
+            if "m.blog.naver.com" not in page.url:
+                page.goto("https://m.blog.naver.com")
+                page.wait_for_load_state("networkidle")
+                time.sleep(1)
+
             # 검색 버튼 클릭
             search_btn = page.wait_for_selector('a[data-click-area="gnb.search"], a[href="/SectionSearch.naver"]', timeout=5000)
             search_btn.click()

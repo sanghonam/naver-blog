@@ -1,6 +1,6 @@
 import os
 import customtkinter as ctk
-from .components import StatusBar, LoginForm, FileLogger
+from .components import StatusBar, FileLogger
 from core import BrowserManager, NaverService
 from config import APP_NAME, WINDOW_WIDTH, WINDOW_HEIGHT, BASE_DIR, save_settings, load_settings
 
@@ -44,47 +44,129 @@ class NaverBlogApp(ctk.CTk):
         self.title_label.pack(pady=(20, 20))
 
         # 상태바
-        self.status_bar = StatusBar(self.main_frame)
-        self.status_bar.pack(pady=10, padx=20, fill="x")
+        self.status_frame = ctk.CTkFrame(self.main_frame)
+        self.status_frame.pack(pady=(8, 12), padx=20)
+        self.status_frame.grid_columnconfigure(0, minsize=100)
+        self.status_frame.grid_columnconfigure(1, minsize=460)
 
-        # 로그인 폼
-        self.login_form = LoginForm(self.main_frame, on_change=self._check_login_fields)
-        self.login_form.pack(pady=10, padx=20)
+        self.status_title_label = ctk.CTkLabel(
+            self.status_frame,
+            text="상태",
+            font=ctk.CTkFont(size=12),
+            width=80,
+            anchor="w"
+        )
+        self.status_title_label.grid(row=0, column=0, padx=(10, 5), pady=(10, 6), sticky="w")
+
+        self.status_bar = StatusBar(self.status_frame)
+        self.status_bar.grid(row=0, column=1, padx=(5, 10), pady=(10, 0), sticky="w")
+
+        self.status_desc_frame = ctk.CTkFrame(self.status_frame, fg_color="transparent")
+        self.status_desc_frame.grid(row=1, column=1, padx=(5, 10), pady=(4, 10), sticky="w")
+
+        status_items = [
+            ("대기", "#4a4a4a", "#d0d0d0", "준비"),
+            ("진행", "#4a1a2a", "#ff7086", "로그인/검색"),
+            ("처리", "#4a3a1a", "#ffb84d", "신청 중"),
+            ("완료", "#1a4a2a", "#5ce08a", "정상 종료"),
+            ("오류", "#4a1a1a", "#ff6b6b", "실패"),
+        ]
+        for i, (label, bg, fg, desc) in enumerate(status_items):
+            mini_badge = ctk.CTkLabel(
+                self.status_desc_frame,
+                text=f" {label} ",
+                font=ctk.CTkFont(size=10, weight="bold"),
+                text_color=fg,
+                fg_color=bg,
+                corner_radius=4,
+                height=20
+            )
+            mini_badge.pack(side="left", padx=(0 if i == 0 else 6, 0))
+            desc_label = ctk.CTkLabel(
+                self.status_desc_frame,
+                text=desc,
+                font=ctk.CTkFont(size=10),
+                text_color="#909090"
+            )
+            desc_label.pack(side="left", padx=(2, 0))
 
         # 검색어 입력
         self.search_frame = ctk.CTkFrame(self.main_frame)
-        self.search_frame.pack(pady=10, padx=20)
+        self.search_frame.pack(pady=(0, 10), padx=20)
+        self.search_frame.grid_columnconfigure(0, minsize=100)
+        self.search_frame.grid_columnconfigure(1, minsize=460)
 
-        self.search_label = ctk.CTkLabel(self.search_frame, text="검색어", font=ctk.CTkFont(size=12), width=80)
-        self.search_label.grid(row=0, column=0, padx=10, pady=10, sticky="w")
+        self.search_label = ctk.CTkLabel(self.search_frame, text="검색어", font=ctk.CTkFont(size=12), width=80, anchor="w")
+        self.search_label.grid(row=0, column=0, padx=(10, 5), pady=(10, 4), sticky="w")
 
-        self.search_entry = ctk.CTkEntry(self.search_frame, width=450, placeholder_text="검색 키워드 (쉼표로 여러개: 피자, 치킨)")
-        self.search_entry.grid(row=0, column=1, padx=10, pady=10)
+        self.search_entry = ctk.CTkEntry(self.search_frame, width=440, placeholder_text="검색 키워드 (쉼표로 여러개: 피자, 치킨)")
+        self.search_entry.grid(row=0, column=1, padx=(5, 10), pady=(10, 4))
+        self.search_entry.bind("<KeyRelease>", lambda e: self._check_login_fields())
+
+        self.search_desc_label = ctk.CTkLabel(
+            self.search_frame,
+            text="관련 키워드의 이웃 목록을 수집해 서로이웃을 신청합니다.",
+            font=ctk.CTkFont(size=11),
+            text_color="gray",
+            width=440,
+            anchor="w"
+        )
+        self.search_desc_label.grid(row=1, column=1, padx=(5, 10), pady=(0, 10), sticky="w")
 
         # 이웃 신청할 개수 입력
-        self.count_label = ctk.CTkLabel(self.search_frame, text="신청 목표", font=ctk.CTkFont(size=12), width=80)
-        self.count_label.grid(row=1, column=0, padx=10, pady=10, sticky="w")
+        self.count_label = ctk.CTkLabel(self.search_frame, text="신청 목표", font=ctk.CTkFont(size=12), width=80, anchor="w")
+        self.count_label.grid(row=2, column=0, padx=(10, 5), pady=(10, 4), sticky="w")
 
-        self.count_entry = ctk.CTkEntry(self.search_frame, width=450, placeholder_text="이웃 신청할 개수 (예: 20)")
-        self.count_entry.insert(0, "20")  # 기본값 20
-        self.count_entry.grid(row=1, column=1, padx=10, pady=10)
+        self.count_entry = ctk.CTkEntry(self.search_frame, width=440, placeholder_text="이웃 신청할 개수 (예: 100)")
+        self.count_entry.insert(0, "100")  # 기본값 100
+        self.count_entry.grid(row=2, column=1, padx=(5, 10), pady=(10, 4))
+        self.count_entry.bind("<KeyRelease>", lambda e: self._check_login_fields())
+
+        self.count_desc_label = ctk.CTkLabel(
+            self.search_frame,
+            text="최대 이웃신청은 100명까지 가능",
+            font=ctk.CTkFont(size=11),
+            text_color="gray",
+            width=440,
+            anchor="w"
+        )
+        self.count_desc_label.grid(row=3, column=1, padx=(5, 10), pady=(0, 10), sticky="w")
 
         # 이웃 신청 메시지 입력
-        self.message_label = ctk.CTkLabel(self.search_frame, text="신청 메시지", font=ctk.CTkFont(size=12), width=80)
-        self.message_label.grid(row=2, column=0, padx=10, pady=10, sticky="nw")
+        self.message_label = ctk.CTkLabel(self.search_frame, text="신청 메시지", font=ctk.CTkFont(size=12), width=80, anchor="w")
+        self.message_label.grid(row=4, column=0, padx=(10, 5), pady=(10, 4), sticky="nw")
 
-        self.message_entry = ctk.CTkTextbox(self.search_frame, width=450, height=80)
+        self.message_entry = ctk.CTkTextbox(self.search_frame, width=440, height=80)
         self.message_entry.insert("1.0", "안녕하세요.\n맛집 위주로 포스팅하는 블로거입니다.\n소통하고 싶어서 서이추 신청합니다!\n감사합니다~")  # 기본 메시지
-        self.message_entry.grid(row=2, column=1, padx=10, pady=10)
+        self.message_entry.grid(row=4, column=1, padx=(5, 10), pady=(10, 4))
+        self.message_entry.bind("<KeyRelease>", lambda e: self._check_login_fields())
 
-        # 상태 표시 레이블
-        self.status_label = ctk.CTkLabel(
+        self.message_desc_label = ctk.CTkLabel(
+            self.search_frame,
+            text="서로이웃 신청 시 사용할 메시지",
+            font=ctk.CTkFont(size=11),
+            text_color="gray",
+            width=440,
+            anchor="w"
+        )
+        self.message_desc_label.grid(row=5, column=1, padx=(5, 10), pady=(0, 10), sticky="w")
+
+        # 시작 안내 레이블
+        self.start_guide_label = ctk.CTkLabel(
             self.main_frame,
-            text="로그인 후 이웃 신청을 시작하세요",
-            font=ctk.CTkFont(size=13),
+            text="시작을 누르면 로그인 페이지로 이동합니다.",
+            font=ctk.CTkFont(size=12),
             text_color="gray"
         )
-        self.status_label.pack(pady=10)
+        self.start_guide_label.pack(pady=(6, 0))
+
+        self.start_guide_emphasis_label = ctk.CTkLabel(
+            self.main_frame,
+            text="로그인 완료 후 자동 진행됩니다.",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color="#7aa2ff"
+        )
+        self.start_guide_emphasis_label.pack(pady=(0, 6))
 
         # 로그 안내
         self.log_info = ctk.CTkLabel(
@@ -103,7 +185,7 @@ class NaverBlogApp(ctk.CTk):
             width=200,
             height=40,
             font=ctk.CTkFont(size=14),
-            state="disabled"
+            state="normal"
         )
         self.login_btn.pack(pady=15)
 
@@ -116,13 +198,14 @@ class NaverBlogApp(ctk.CTk):
         self.neighbor_message = ""
 
     def _update_status(self, message: str, color: str = "gray"):
-        """상태 레이블 업데이트"""
-        self.status_label.configure(text=message, text_color=color)
+        """상단 상태바 텍스트 업데이트"""
+        self.status_bar.set_status(message, color)
 
     def _check_login_fields(self):
-        """아이디/비밀번호 입력 상태 확인하여 로그인 버튼 활성화/비활성화"""
-        user_id, password = self.login_form.get_credentials()
-        if user_id and password:
+        """필수 입력 상태 확인하여 시작 버튼 활성화/비활성화"""
+        keyword = self.search_entry.get().strip()
+        message = self.message_entry.get("1.0", "end-1c").strip()
+        if keyword and message:
             self.login_btn.configure(state="normal")
         else:
             self.login_btn.configure(state="disabled")
@@ -136,17 +219,11 @@ class NaverBlogApp(ctk.CTk):
 
     def _start_login(self):
         """전체 프로세스 시작 (로그인 → 검색 → 수집 → 신청)"""
-        user_id, password = self.login_form.get_credentials()
         keyword = self.search_entry.get()
         count_str = self.count_entry.get()
         neighbor_message = self.message_entry.get("1.0", "end-1c").strip()
 
         # 입력 검증
-        if not user_id or not password:
-            self.logger.log("❌ 아이디와 비밀번호를 입력하세요.")
-            self._update_status("❌ 아이디와 비밀번호를 입력하세요", "red")
-            return
-
         if not keyword:
             self.logger.log("❌ 검색어를 입력하세요.")
             self._update_status("❌ 검색어를 입력하세요", "red")
@@ -170,7 +247,6 @@ class NaverBlogApp(ctk.CTk):
 
         # UI 비활성화
         self.login_btn.configure(state="disabled", text="처리 중...")
-        self.login_form.set_state("disabled")
         self.search_entry.configure(state="disabled")
         self.count_entry.configure(state="disabled")
         self.message_entry.configure(state="disabled")
@@ -187,9 +263,9 @@ class NaverBlogApp(ctk.CTk):
         self.neighbor_message = neighbor_message
 
         # 직접 실행 (스레드 불필요)
-        self._do_login(user_id, password, keyword, target_count, neighbor_message)
+        self._do_login(keyword, target_count, neighbor_message)
 
-    def _do_login(self, user_id: str, password: str, keyword: str, target_count: int, message: str):
+    def _do_login(self, keyword: str, target_count: int, message: str):
         """전체 프로세스 실행 (로그인 → 검색 → 수집 → 신청)"""
         try:
             # 1. 브라우저 시작
@@ -199,11 +275,11 @@ class NaverBlogApp(ctk.CTk):
             self.browser.launch()
             self.logger.log("✅ 브라우저 시작 완료")
 
-            # 2. 로그인
-            self.logger.log("🔐 로그인 시도 중...")
-            self._update_status("🔐 로그인 중...", "blue")
+            # 2. 로그인 (브라우저에서 수동)
+            self.logger.log("🔐 로그인 페이지로 이동합니다. 브라우저에서 직접 로그인해주세요...")
+            self._update_status("🔐 브라우저에서 로그인 대기 중...", "blue")
             self.update()
-            login_success, login_msg = self.naver.login(user_id, password)
+            login_success, login_msg = self.naver.login("", "")
 
             if not login_success:
                 self.logger.log(f"❌ 로그인 실패: {login_msg}")
@@ -324,11 +400,11 @@ class NaverBlogApp(ctk.CTk):
 
     def _reset_ui(self):
         """UI 초기화"""
-        self.login_btn.configure(text="시작", state="disabled")
-        self.login_form.set_state("normal")
+        self.login_btn.configure(text="시작")
         self.search_entry.configure(state="normal")
         self.count_entry.configure(state="normal")
         self.message_entry.configure(state="normal")
+        self._check_login_fields()
 
     def _save_blog_ids(self, blog_ids: list[str]):
         """수집된 블로그 ID를 MD 파일로 저장"""
@@ -364,12 +440,6 @@ class NaverBlogApp(ctk.CTk):
         """저장된 설정 불러오기"""
         settings = load_settings()
 
-        # 로그인 폼에 값 설정
-        if settings.get("user_id"):
-            self.login_form.id_entry.insert(0, settings["user_id"])
-        if settings.get("password"):
-            self.login_form.pw_entry.insert(0, settings["password"])
-
         # 검색어
         if settings.get("keyword"):
             self.search_entry.insert(0, settings["keyword"])
@@ -389,9 +459,8 @@ class NaverBlogApp(ctk.CTk):
 
     def _save_current_settings(self):
         """현재 설정 저장"""
-        user_id, password = self.login_form.get_credentials()
         keyword = self.search_entry.get().strip()
         count = self.count_entry.get().strip()
         message = self.message_entry.get("1.0", "end-1c").strip()
 
-        save_settings(user_id, password, keyword, count, message)
+        save_settings("", "", keyword, count, message)
